@@ -6,6 +6,7 @@
 /storage/decks/*.json
 /storage/logs/*
 /storage/run/*
+/storage/stats/*
 !storage/**/.gitkeep
 /.phpunit.cache/
 /public/assets/branding/

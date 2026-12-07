@@ -15,6 +15,10 @@ use Pyx\Game\TimerScheduler;
 use Pyx\Server\ClientIp;
 use Pyx\Server\GameServer;
 use Pyx\Server\UserSession;
+use Pyx\Stats\FileStatsRecorder;
+use Pyx\Stats\StatsDeck;
+use Pyx\Stats\StatsGameStarted;
+use Pyx\Support\AdminToken;
 use Pyx\Support\Config;
 use Pyx\Support\DeckLoader;
 use Pyx\Support\ErrorCode;
@@ -23,6 +27,55 @@ use Workerman\Connection\TcpConnection;
 
 final class SupportTest extends TestCase
 {
+    public function testAdminTokenIsBoundToSecretIpAndExpiry(): void
+    {
+        $token = AdminToken::issue("secret", "session", 60);
+        self::assertTrue(AdminToken::verify($token, "secret"));
+        self::assertFalse(AdminToken::verify($token, "wrong"));
+        self::assertFalse(AdminToken::verify($token . "x", "secret"));
+        self::assertFalse(
+            AdminToken::verify(
+                AdminToken::issue("secret", "session", -1),
+                "secret",
+            ),
+        );
+    }
+
+    public function testStatisticsSpoolUsesStructuredAppendOnlyEvents(): void
+    {
+        $directory =
+            sys_get_temp_dir() . "/pyx-stats-" . bin2hex(random_bytes(6));
+        $recorder = new FileStatsRecorder($directory);
+        try {
+            $recorder->gameStarted(
+                new StatsGameStarted(
+                    "0123456789abcdef0123456789abcdef",
+                    1_700_000_000.25,
+                    "Host",
+                    3,
+                    [new StatsDeck(0, null, "CUSTOM", "Custom")],
+                ),
+            );
+            $lines = file(
+                $directory . "/pending.ndjson",
+                FILE_IGNORE_NEW_LINES,
+            );
+            self::assertIsArray($lines);
+            self::assertCount(1, $lines);
+            $event = json_decode($lines[0], true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame("gameStarted", $event["type"]);
+            self::assertSame("Host", $event["data"]["hostNickname"]);
+            self::assertNull($event["data"]["decks"][0]["cardSetId"]);
+        } finally {
+            foreach (glob($directory . "/*") ?: [] as $file) {
+                unlink($file);
+            }
+            if (is_dir($directory)) {
+                rmdir($directory);
+            }
+        }
+    }
+
     public function testIconFormattingUsesCurrentColorAndRequestedSize(): void
     {
         require_once dirname(__DIR__) . "/views/components/icons.php";

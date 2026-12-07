@@ -13,10 +13,16 @@ final class Config
         private readonly string $root,
     ) {}
 
-    public static function load(string $root, bool $requireSecrets = true): self
-    {
+    public static function load(
+        string $root,
+        bool $requireSecrets = true,
+        bool $includeAdmin = false,
+    ): self {
         if (is_file($root . "/.env.local")) {
             Dotenv::createImmutable($root, ".env.local")->load();
+        }
+        if ($includeAdmin && is_file($root . "/.env.admin")) {
+            Dotenv::createImmutable($root, ".env.admin")->load();
         }
         $values = [];
         foreach ($_ENV as $key => $value) {

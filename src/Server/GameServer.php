@@ -15,6 +15,10 @@ use Pyx\Game\GameException;
 use Pyx\Game\GameOptions;
 use Pyx\Game\SecureRandomizer;
 use Pyx\Game\SystemClock;
+use Pyx\Stats\BestEffortStatsRecorder;
+use Pyx\Stats\FileStatsRecorder;
+use Pyx\Stats\StatsRecorder;
+use Pyx\Support\AdminToken;
 use Pyx\Support\Config;
 use Pyx\Support\ErrorCode;
 use Pyx\Support\PyxException;
@@ -48,6 +52,7 @@ final class GameServer
     private WorkermanTimerScheduler $scheduler;
     private SystemClock $clock;
     private SecureRandomizer $randomizer;
+    private StatsRecorder $statistics;
 
     public function __construct(
         private readonly Config $config,
@@ -58,6 +63,9 @@ final class GameServer
         $this->scheduler = new WorkermanTimerScheduler();
         $this->clock = new SystemClock();
         $this->randomizer = new SecureRandomizer();
+        $this->statistics = new BestEffortStatsRecorder(
+            new FileStatsRecorder($root . "/storage/stats"),
+        );
     }
 
     public function boot(): void
@@ -483,6 +491,7 @@ final class GameServer
             new ServerEventPublisher($this),
             $this->scheduler,
             $this->clock,
+            $this->statistics,
         );
         foreach ($options->cardSetIds as $deckId) {
             if (isset($this->cardSets[$deckId])) {
@@ -1013,7 +1022,7 @@ final class GameServer
     /** @return array<string,mixed> */
     private function registrationPayload(UserSession $session): array
     {
-        return [
+        $result = [
             "nickname" => $session->nickname,
             "persistentId" => $session->persistentId,
             "sessionId" => $session->sessionId,
@@ -1025,6 +1034,13 @@ final class GameServer
                 ? ["next" => "game", "gameId" => $session->currentGameId]
                 : [],
         ];
+        if ($session->isAdmin) {
+            $result["adminToken"] = AdminToken::issue(
+                $this->config->string("APP_SECRET"),
+                $session->sessionId,
+            );
+        }
+        return $result;
     }
 
     /** @return list<array<string,mixed>> */

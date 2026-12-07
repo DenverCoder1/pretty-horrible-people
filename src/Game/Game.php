@@ -8,6 +8,13 @@ use Pyx\Deck\BlackDeck;
 use Pyx\Deck\CardSet;
 use Pyx\Deck\WhiteCard;
 use Pyx\Deck\WhiteDeck;
+use Pyx\Stats\NullStatsRecorder;
+use Pyx\Stats\StatsCard;
+use Pyx\Stats\StatsDeck;
+use Pyx\Stats\StatsGameStarted;
+use Pyx\Stats\StatsPlay;
+use Pyx\Stats\StatsRecorder;
+use Pyx\Stats\StatsRoundFinished;
 
 final class Game
 {
@@ -46,6 +53,11 @@ final class Game
     private ?int $winningCardId = null;
     /** @var list<int> */
     private array $winningCardIds = [];
+    /** @var list<array{nickname:string,card:StatsCard}> */
+    private array $statsRoundPlays = [];
+    private ?string $statsGameId = null;
+    private bool $statsRoundRecorded = false;
+    private StatsRecorder $statistics;
 
     public readonly int $createdAtMilliseconds;
     public string $hostNickname;
@@ -58,6 +70,7 @@ final class Game
         private readonly EventPublisher $events,
         private readonly TimerScheduler $timersScheduler,
         private readonly Clock $clock,
+        ?StatsRecorder $statistics = null,
     ) {
         if ($id < 0) {
             throw new \InvalidArgumentException("Game IDs cannot be negative.");
@@ -65,6 +78,7 @@ final class Game
         $this->createdAtMilliseconds = (int) ($clock->now() * 1000);
         $this->hostNickname = $hostNickname;
         $this->players[$hostNickname] = new Player($hostNickname);
+        $this->statistics = $statistics ?? new NullStatsRecorder();
     }
 
     public function state(): GameState
@@ -286,6 +300,22 @@ final class Game
         $this->previousGameScores = [];
         $this->previousGameWinner = null;
         $this->roundWinner = null;
+        $this->statsGameId = bin2hex(random_bytes(16));
+        $statsDecks = [];
+        foreach ($this->options->cardSetIds as $index => $deckId) {
+            if (isset($this->decks[$deckId])) {
+                $statsDecks[] = StatsDeck::from($index, $this->decks[$deckId]);
+            }
+        }
+        $this->statistics->gameStarted(
+            new StatsGameStarted(
+                $this->statsGameId,
+                $this->clock->now(),
+                $this->hostNickname,
+                count($this->players),
+                $statsDecks,
+            ),
+        );
 
         $randomIndex = $this->randomizer->int(0, count($this->players) - 1);
         $this->judgeIndex = ($randomIndex + 1) % count($this->players);
@@ -339,6 +369,10 @@ final class Game
             ...$this->playedCards[$nickname] ?? [],
             $card,
         ];
+        $this->statsRoundPlays[] = [
+            "nickname" => $nickname,
+            "card" => StatsCard::white($card),
+        ];
         $player->skipCount = 0;
         $this->emit("game:playerInfoChange", [
             "playerInfo" => $this->playerInfo($nickname),
@@ -388,6 +422,7 @@ final class Game
             $this->playedCards[$winner],
         );
         $this->completedBlackCard = $this->blackCard;
+        $this->finishRoundStatistics($winner);
         $this->discardRoundCards();
         $this->discardCurrentBlackCard();
         $this->state = GameState::ROUND_OVER;
@@ -636,6 +671,8 @@ final class Game
         $this->completedBlackCard = null;
         $this->playedCards = [];
         $this->judgingCardSets = [];
+        $this->statsRoundPlays = [];
+        $this->statsRoundRecorded = false;
         $judge = $this->judgeNickname();
         $this->roundPlayers = array_values(
             array_filter(
@@ -884,6 +921,7 @@ final class Game
                 $removedIndex,
                 max(0, count($this->players) - 1),
             );
+            $this->finishRoundStatistics();
             $this->returnAllPlayedCards();
             $this->discardCurrentBlackCard();
             $this->scheduleCancelledRound("game:judgeLeft", false);
@@ -937,6 +975,7 @@ final class Game
         string $event,
         bool $advanceJudge,
     ): void {
+        $this->finishRoundStatistics();
         $this->returnAllPlayedCards();
         $this->discardCurrentBlackCard();
         $this->scheduleCancelledRound($event, $advanceJudge);
@@ -1000,6 +1039,7 @@ final class Game
     private function reset(bool $lostPlayer): void
     {
         $this->cancelTimers();
+        $this->finishRoundStatistics();
         $this->previousGameScores = array_map(
             static fn(Player $player): int => $player->score,
             $this->players,
@@ -1031,6 +1071,34 @@ final class Game
         $this->blackDeck = null;
         $this->emit("game:reset", ["lostPlayer" => $lostPlayer]);
         $this->emit("game:stateChange", ["state" => $this->state->value]);
+    }
+
+    private function finishRoundStatistics(?string $winner = null): void
+    {
+        if (
+            $this->statsGameId === null ||
+            $this->blackCard === null ||
+            $this->statsRoundRecorded
+        ) {
+            return;
+        }
+        $plays = [];
+        foreach ($this->statsRoundPlays as $index => $play) {
+            $plays[] = new StatsPlay(
+                $index,
+                $play["card"],
+                $winner !== null && $play["nickname"] === $winner,
+            );
+        }
+        $this->statistics->roundFinished(
+            new StatsRoundFinished(
+                $this->statsGameId,
+                $this->roundNumber,
+                StatsCard::black($this->blackCard),
+                $plays,
+            ),
+        );
+        $this->statsRoundRecorded = true;
     }
 
     private function assertLobby(): void

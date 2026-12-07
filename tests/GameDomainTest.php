@@ -22,6 +22,10 @@ use Pyx\Game\PlayerStatus;
 use Pyx\Game\Randomizer;
 use Pyx\Game\TimerMultiplier;
 use Pyx\Game\TimerScheduler;
+use Pyx\Stats\BestEffortStatsRecorder;
+use Pyx\Stats\StatsGameStarted;
+use Pyx\Stats\StatsRecorder;
+use Pyx\Stats\StatsRoundFinished;
 
 final class GameDomainTest extends TestCase
 {
@@ -52,10 +56,66 @@ final class GameDomainTest extends TestCase
 
     public function testBlankCardLimitIs500(): void
     {
-        self::assertSame(500, (new GameOptions(blanksInDeck: 500))->blanksInDeck);
+        self::assertSame(500, new GameOptions(blanksInDeck: 500)->blanksInDeck);
 
         $this->expectException(\InvalidArgumentException::class);
         new GameOptions(blanksInDeck: 501);
+    }
+
+    public function testStatisticsCaptureGamesRoundsAndWriteIns(): void
+    {
+        $stats = new RecordingStats();
+        [$game] = $this->game(blanks: 1, statistics: $stats);
+        $game->join("Bob");
+        $game->join("Cara");
+        $game->addDeck("Host", $this->deck());
+        $game->start("Host");
+
+        self::assertCount(1, $stats->games);
+        self::assertSame("Host", $stats->games[0]->hostNickname);
+        self::assertSame(3, $stats->games[0]->playerCount);
+        self::assertSame(1_700_000_000.25, $stats->games[0]->startedAt);
+        self::assertSame(1, $stats->games[0]->decks[0]->cardSetId);
+
+        $writeIn = array_find(
+            $game->hand("Host"),
+            static fn(array $card): bool => $card["wi"] === true,
+        );
+        self::assertNotNull($writeIn);
+        $databaseCard = $game->hand("Cara")[0];
+        $game->play("Host", $writeIn["cid"], "A custom answer");
+        $game->play("Cara", $databaseCard["cid"]);
+        $game->judge("Bob", $writeIn["cid"]);
+
+        self::assertCount(1, $stats->rounds);
+        $round = $stats->rounds[0];
+        self::assertNotNull($round->blackCard->cardId);
+        self::assertNull($round->blackCard->cardText);
+        self::assertSame("A custom answer", $round->plays[0]->card->cardText);
+        self::assertNull($round->plays[0]->card->cardId);
+        self::assertTrue($round->plays[0]->isWinner);
+        self::assertNotNull($round->plays[1]->card->cardId);
+        self::assertNull($round->plays[1]->card->cardText);
+        self::assertFalse($round->plays[1]->isWinner);
+    }
+
+    public function testStatisticsFailuresDoNotInterruptGameplay(): void
+    {
+        [$game, $events, $timer] = $this->game(
+            statistics: new BestEffortStatsRecorder(new ThrowingStats()),
+        );
+        $game->join("Bob");
+        $game->join("Cara");
+        $game->addDeck("Host", $this->deck());
+        $game->start("Host");
+        $hostCard = $game->hand("Host")[0];
+        $game->play("Host", $hostCard["cid"]);
+        $game->play("Cara", $game->hand("Cara")[0]["cid"]);
+        $game->judge("Bob", $hostCard["cid"]);
+
+        self::assertTrue($events->contains("game:roundComplete"));
+        $timer->runNext();
+        self::assertSame(GameState::LOBBY, $game->state());
     }
 
     public function testGameCanRunAPickOneRoundScoreAndReset(): void
@@ -287,7 +347,9 @@ final class GameDomainTest extends TestCase
 
         try {
             $game->start("Host");
-            self::fail("A deck below the calculated white card requirement was accepted.");
+            self::fail(
+                "A deck below the calculated white card requirement was accepted.",
+            );
         } catch (GameException $exception) {
             self::assertSame(
                 ErrorCode::NOT_ENOUGH_CARDS,
@@ -427,6 +489,7 @@ final class GameDomainTest extends TestCase
         int $blanks = 0,
         TimerMultiplier $multiplier = TimerMultiplier::ONE,
         bool $allowMidGameJoin = true,
+        ?StatsRecorder $statistics = null,
     ): array {
         $events = new RecordingEvents();
         $timers = new ManualTimers();
@@ -446,6 +509,7 @@ final class GameDomainTest extends TestCase
             $events,
             $timers,
             new FrozenClock(),
+            $statistics,
         );
         return [$game, $events, $timers];
     }
@@ -535,6 +599,37 @@ final class RecordingEvents implements EventPublisher
             }
         }
         return null;
+    }
+}
+
+final class RecordingStats implements StatsRecorder
+{
+    /** @var list<StatsGameStarted> */
+    public array $games = [];
+    /** @var list<StatsRoundFinished> */
+    public array $rounds = [];
+
+    public function gameStarted(StatsGameStarted $event): void
+    {
+        $this->games[] = $event;
+    }
+
+    public function roundFinished(StatsRoundFinished $event): void
+    {
+        $this->rounds[] = $event;
+    }
+}
+
+final class ThrowingStats implements StatsRecorder
+{
+    public function gameStarted(StatsGameStarted $event): void
+    {
+        throw new \RuntimeException("Database unavailable.");
+    }
+
+    public function roundFinished(StatsRoundFinished $event): void
+    {
+        throw new \RuntimeException("Database unavailable.");
     }
 }
 

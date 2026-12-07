@@ -36,6 +36,7 @@ cp .env.admin.example .env.admin
 # WS_URL=ws://localhost:8080/ws, and generate APP_SECRET and ADMIN_PASSWORD.
 php bin/migrate.php
 php bin/import-deck.php /path/to/deck.json --base
+php bin/stats-worker.php &
 php bin/server.php start
 php -S localhost:8000 -t public public/router.php
 ```

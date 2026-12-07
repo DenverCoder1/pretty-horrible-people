@@ -191,13 +191,13 @@ cp .env.admin.example .env.admin
 php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
 ```
 
-Edit `.env.local`: set `APP_URL=https://<domain>`, `ALLOWED_ORIGINS` to the same URL, `ADMIN_IPS=<your-public-ip>`, a strong `ADMIN_PASSWORD`, database values, and the generated `APP_SECRET`. Generate another secret for `ID_CODE_SALT`. Put administrative DB credentials in `.env.admin`. To replace the localized navbar brand, set `BRAND_TEXT` to one value (for example, `My Cards`) or a locale mapping (for example, `"en,My Cards;he,קלפים שלי"`); leave it empty to use the built-in translations. To use a custom navbar logo, copy it into the ignored `public/assets/branding/` directory and set `LOGO_PATH` to its public URL path (for example, `/assets/branding/logo.png`). Set `NAV_BRAND_MODE` to `text`, `logo`, or `both`; when empty, a configured logo is shown by itself and otherwise the text is shown. To show a navbar call to action, set both `CTA_TEXT` and an HTTP(S) `CTA_URL`; leave either empty to hide it.
+Edit `.env.local`: set `APP_URL=https://<domain>`, `ALLOWED_ORIGINS` to the same URL, `ADMIN_IPS=<your-public-ip>`, a strong `ADMIN_PASSWORD`, database values, and the generated `APP_SECRET`. Generate another secret for `ID_CODE_SALT`. Put migration and statistics write credentials in `.env.admin`. To replace the localized navbar brand, set `BRAND_TEXT` to one value (for example, `My Cards`) or a locale mapping (for example, `"en,My Cards;he,קלפים שלי"`); leave it empty to use the built-in translations. To use a custom navbar logo, copy it into the ignored `public/assets/branding/` directory and set `LOGO_PATH` to its public URL path (for example, `/assets/branding/logo.png`). Set `NAV_BRAND_MODE` to `text`, `logo`, or `both`; when empty, a configured logo is shown by itself and otherwise the text is shown. To show a navbar call to action, set both `CTA_TEXT` and an HTTP(S) `CTA_URL`; leave either empty to hide it.
 
 ```bash
 sudo chown <user>:www-data .env.local
 sudo chmod 640 .env.local
 sudo chown <user>:www-data .env.admin
-sudo chmod 600 .env.admin
+sudo chmod 640 .env.admin
 stat -c '%U:%G %a %n' .env.local .env.admin
 ```
 
@@ -213,18 +213,20 @@ mysql ... -D pyx -e "SELECT (SELECT COUNT(*) FROM black_cards) black_cards, (SEL
 
 Import additional decks similarly. A playable configuration needs at least 50 black and `20 × playerLimit` white cards. Skip imports only when the existing database is already populated.
 
-## 11. Game daemon
+## 11. Game and statistics daemons
 
 ```bash
 sudo cp deploy/pyx.service /etc/systemd/system/pyx.service
+sudo cp deploy/pyx-stats.service /etc/systemd/system/pyx-stats.service
 sudo systemctl daemon-reload
-sudo systemctl enable --now pyx
+sudo systemctl enable --now pyx pyx-stats
 sudo systemctl status pyx --no-pager
+sudo systemctl status pyx-stats --no-pager
 sudo ss -ltnp | grep 8080
 sudo journalctl -u pyx -n 50 --no-pager
 ```
 
-Port 8080 must listen only on `127.0.0.1`, and the log must report loaded card counts. An automatic restart should never require a manual step.
+Port 8080 must listen only on `127.0.0.1`, and the game log must report loaded card counts. The statistics worker reads the local `storage/stats/` spool and writes it with the `.env.admin` database credentials. A database outage may delay statistics, but it must not interrupt the game daemon. Both automatic restarts should never require a manual step.
 
 ## 12. Apache site
 
@@ -255,13 +257,13 @@ Inspect the generated SSL virtual host and ensure the `/ws` `ProxyPass` lines an
 ## 14. Verification checklist
 
 - Home page loads over HTTPS and DevTools shows `/ws` returning **101**.
-- Three browsers register, create a game, and complete a round.
+- Three browsers register, create a game, and complete a round; the statistics appear in the admin dashboard.
 - A connected player survives 10 idle minutes.
 - Refreshing mid-game restores the same seat.
 - `/.env.local`, `/.env.admin`, `/src/`, `/storage/`, and `/composer.json` return 403/404, never source.
 - The database is unavailable from the public internet; `pyx_app` cannot `INSERT`.
 - A non-admin IP receives access denied; the configured IP can use admin actions.
-- After `sudo reboot`, Apache and `pyx` work without manual steps.
+- After `sudo reboot`, Apache, `pyx`, and `pyx-stats` work without manual steps.
 
 ## 15. Updating
 
@@ -272,7 +274,7 @@ cd /var/www/pyx
 git pull --ff-only
 composer install --no-dev --optimize-autoloader
 php bin/migrate.php
-sudo systemctl restart pyx
+sudo systemctl restart pyx pyx-stats
 sudo systemctl reload php8.4-fpm
 ```
 
@@ -289,26 +291,27 @@ Check out the previous known Git tag, run the update dependency/migration steps 
 ## 17. Operations
 
 - Daemon logs: `sudo journalctl -u pyx -f` and `storage/logs/workerman.log`
+- Statistics worker logs: `sudo journalctl -u pyx-stats -f`
 - Apache logs: `/var/log/apache2/pyx-error.log` and `pyx-access.log`
 - PHP-FPM logs: `sudo journalctl -u php8.4-fpm -f`
 - MySQL: `sudo journalctl -u mysql` or the managed cluster's Insights/Logs pages
 
-Rotate local logs and retain the managed backups or tested off-server dumps. Keep encrypted, access-controlled copies of `.env.local` and `.env.admin`. Monitor disk, memory, daemon restarts, HTTP 5xx, WebSocket latency, and database connectivity. Regularly run OS updates and `composer audit`.
+Rotate local logs and retain the managed backups or tested off-server dumps. Keep encrypted, access-controlled copies of `.env.local` and `.env.admin`. Monitor disk, the `storage/stats/` queue size, memory, daemon restarts, HTTP 5xx, WebSocket latency, and database connectivity. Regularly run OS updates and `composer audit`.
 
 ## 18. Troubleshooting
 
-| Symptom | Likely cause / check |
-|---|---|
-| `/ws` returns 503 | `systemctl status pyx`; start the daemon |
-| `/ws` returns 404 or 400 | Enable proxy modules or confirm `upgrade=websocket` |
-| Closed during handshake | `ALLOWED_ORIGINS` or `APP_SECRET` mismatch |
-| Regular disconnects | Apache timeout is shorter than heartbeat; use the supplied `timeout=120` |
-| Stops accepting connections | `MaxRequestWorkers` too low; enable/load `mpm-pyx.conf` |
-| Everyone/nobody is admin | Check the real client IP, `TRUSTED_PROXIES`, and `RESTRICT_ADMIN_IPS` / `ADMIN_IPS` |
-| PHP source downloads | PHP-FPM Apache configuration is not enabled |
-| `could not find driver` | Install `php-mysql` and restart PHP-FPM |
-| Database timeout | Wrong host/port or Droplet missing from trusted sources |
-| `insecure transport` / SSL failure | CA path wrong or unreadable; never disable verification |
-| `Access denied for user` | Wrong password, account host, or grants |
-| Registration returns `SERVER_ERROR` | Cards failed to load; inspect daemon logs |
-| Permission denied in logs | Fix ownership of `storage/` |
+| Symptom                             | Likely cause / check                                                                |
+| ----------------------------------- | ----------------------------------------------------------------------------------- |
+| `/ws` returns 503                   | `systemctl status pyx`; start the daemon                                            |
+| `/ws` returns 404 or 400            | Enable proxy modules or confirm `upgrade=websocket`                                 |
+| Closed during handshake             | `ALLOWED_ORIGINS` or `APP_SECRET` mismatch                                          |
+| Regular disconnects                 | Apache timeout is shorter than heartbeat; use the supplied `timeout=120`            |
+| Stops accepting connections         | `MaxRequestWorkers` too low; enable/load `mpm-pyx.conf`                             |
+| Everyone/nobody is admin            | Check the real client IP, `TRUSTED_PROXIES`, and `RESTRICT_ADMIN_IPS` / `ADMIN_IPS` |
+| PHP source downloads                | PHP-FPM Apache configuration is not enabled                                         |
+| `could not find driver`             | Install `php-mysql` and restart PHP-FPM                                             |
+| Database timeout                    | Wrong host/port or Droplet missing from trusted sources                             |
+| `insecure transport` / SSL failure  | CA path wrong or unreadable; never disable verification                             |
+| `Access denied for user`            | Wrong password, account host, or grants                                             |
+| Registration returns `SERVER_ERROR` | Cards failed to load; inspect daemon logs                                           |
+| Permission denied in logs           | Fix ownership of `storage/`                                                         |

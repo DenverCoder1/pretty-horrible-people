@@ -50,6 +50,66 @@ require dirname(__DIR__) . "/views/components/navigation.php";
           <div class="col"><div class="app-panel p-4"><div class="text-body-secondary" data-i18n="memory">Memory</div><strong class="display-6" data-stat="memory">—</strong></div></div>
         </div>
       </section>
+      <section class="mb-4" aria-labelledby="game-history-heading">
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+          <div><h2 class="h4 mb-1" id="game-history-heading" data-i18n="gameStatistics">Game statistics</h2><p class="text-body-secondary mb-0" data-i18n="historicalGameActivity">Recorded game and card activity.</p></div>
+          <div class="row row-cols-2 g-2 history-summary">
+            <div class="col"><div class="app-panel p-3"><div class="small text-body-secondary" data-i18n="gamesPlayedAllTime">Games played</div><strong class="h3 mb-0" data-history-stat="gamesPlayed">0</strong></div></div>
+            <div class="col"><div class="app-panel p-3"><div class="small text-body-secondary" data-i18n="roundsPlayed">Rounds played</div><strong class="h3 mb-0" data-history-stat="roundsPlayed">0</strong></div></div>
+          </div>
+        </div>
+        <div class="app-panel p-3 p-md-4 mb-4">
+          <h3 class="h5" id="game-log-heading" data-i18n="gameLog">Game log</h3>
+          <div class="stats-table-wrapper" role="region" aria-labelledby="game-log-heading" tabindex="0">
+            <table class="table table-hover align-middle mb-0 stats-table stats-games-table">
+              <caption class="visually-hidden" data-i18n="gameLogCaption">Games with their start date, host, player count, and decks.</caption>
+              <thead><tr><th scope="col" data-i18n="startedAt">Started</th><th scope="col" data-i18n="host">Host</th><th scope="col" data-i18n="players">Players</th><th scope="col" data-i18n="decks">Decks</th></tr></thead>
+              <tbody id="stats-games-body"></tbody>
+            </table>
+          </div>
+          <div class="d-flex justify-content-between align-items-center gap-3 mt-3">
+            <button class="btn btn-sm btn-outline-secondary" id="stats-games-previous" type="button" data-i18n="previous">Previous</button>
+            <span class="small text-body-secondary" id="stats-games-page"></span>
+            <button class="btn btn-sm btn-outline-secondary" id="stats-games-next" type="button" data-i18n="next">Next</button>
+          </div>
+        </div>
+        <div class="app-panel p-3 p-md-4 mb-4">
+          <h3 class="h5" id="round-log-heading" data-i18n="roundLog">Round log</h3>
+          <div class="stats-table-wrapper" role="region" aria-labelledby="round-log-heading" tabindex="0">
+            <table class="table table-hover align-middle mb-0 stats-table stats-rounds-table">
+              <caption class="visually-hidden" data-i18n="roundLogCaption">Rounds with their black card and submitted white cards.</caption>
+              <thead><tr><th scope="col" data-i18n="startedAt">Game started</th><th scope="col" data-i18n="roundNumberLabel">Round</th><th scope="col" data-i18n="blackCard">Black card</th><th scope="col" data-i18n="whiteCards">White cards</th></tr></thead>
+              <tbody id="stats-rounds-body"></tbody>
+            </table>
+          </div>
+          <div class="d-flex justify-content-between align-items-center gap-3 mt-3">
+            <button class="btn btn-sm btn-outline-secondary" id="stats-rounds-previous" type="button" data-i18n="previous">Previous</button>
+            <span class="small text-body-secondary" id="stats-rounds-page"></span>
+            <button class="btn btn-sm btn-outline-secondary" id="stats-rounds-next" type="button" data-i18n="next">Next</button>
+          </div>
+        </div>
+        <div class="app-panel p-3 p-md-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+            <h3 class="h5 mb-0" id="card-stats-heading" data-i18n="cardStatistics">White card statistics</h3>
+            <form class="d-flex gap-2" id="stats-card-search">
+              <div><label class="visually-hidden" for="stats-card-query" data-i18n="searchWhiteCards">Search white cards</label><input class="form-control form-control-sm" id="stats-card-query" name="query" maxlength="200" type="search" autocomplete="off" placeholder="Card text or ID" data-i18n-placeholder="cardTextOrId"></div>
+              <button class="btn btn-sm btn-outline-primary" type="submit" data-i18n="search">Search</button>
+            </form>
+          </div>
+          <div class="stats-table-wrapper" role="region" aria-labelledby="card-stats-heading" tabindex="0">
+            <table class="table table-hover align-middle mb-0 stats-table stats-cards-table">
+              <caption class="visually-hidden" data-i18n="cardStatsCaption">Database white cards with total play and win counts.</caption>
+              <thead><tr><th scope="col" data-i18n="id">ID</th><th scope="col" data-i18n="whiteCard">White card</th><th scope="col" data-i18n="timesPlayed">Times played</th><th scope="col" data-i18n="timesWon">Times won</th></tr></thead>
+              <tbody id="stats-cards-body"></tbody>
+            </table>
+          </div>
+          <div class="d-flex justify-content-between align-items-center gap-3 mt-3">
+            <button class="btn btn-sm btn-outline-secondary" id="stats-cards-previous" type="button" data-i18n="previous">Previous</button>
+            <span class="small text-body-secondary" id="stats-cards-page"></span>
+            <button class="btn btn-sm btn-outline-secondary" id="stats-cards-next" type="button" data-i18n="next">Next</button>
+          </div>
+        </div>
+      </section>
       <div class="row g-4">
       <section class="col-lg-7"><div class="app-panel p-4"><h2 class="h4" data-i18n="userServerControls">User and server controls</h2>
         <form id="admin-form" class="row g-3">
