@@ -9,6 +9,7 @@ User=www-data
 Group=www-data
 WorkingDirectory=/var/www/pyx
 EnvironmentFile=/var/www/pyx/.env.admin
+ExecStartPre=+/usr/bin/install -d -o www-data -g www-data -m 0770 /var/www/pyx/storage/stats
 ExecStart=/usr/bin/php /var/www/pyx/bin/stats-worker.php
 Restart=always
 RestartSec=5

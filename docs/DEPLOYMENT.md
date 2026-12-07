@@ -218,6 +218,7 @@ Import additional decks similarly. A playable configuration needs at least 50 bl
 ```bash
 sudo cp deploy/pyx.service /etc/systemd/system/pyx.service
 sudo cp deploy/pyx-stats.service /etc/systemd/system/pyx-stats.service
+sudo install -d -o www-data -g www-data -m 0770 /var/www/pyx/storage/stats
 sudo systemctl daemon-reload
 sudo systemctl enable --now pyx pyx-stats
 sudo systemctl status pyx --no-pager
