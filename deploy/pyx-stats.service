@@ -8,6 +8,7 @@ Type=simple
 User=www-data
 Group=www-data
 WorkingDirectory=/var/www/pyx
+EnvironmentFile=/var/www/pyx/.env.admin
 ExecStart=/usr/bin/php /var/www/pyx/bin/stats-worker.php
 Restart=always
 RestartSec=5

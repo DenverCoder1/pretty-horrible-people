@@ -1,6 +1,6 @@
 /vendor/
 /node_modules/
-/.env
+/docs/local/
 /.env.local
 /.env.admin
 /storage/decks/*.json

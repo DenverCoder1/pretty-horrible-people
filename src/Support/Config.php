@@ -21,7 +21,12 @@ final class Config
         if (is_file($root . "/.env.local")) {
             Dotenv::createImmutable($root, ".env.local")->load();
         }
-        if ($includeAdmin && is_file($root . "/.env.admin")) {
+        if (
+            $includeAdmin &&
+            !isset($_ENV["DB_ADMIN_USER"]) &&
+            !getenv("DB_ADMIN_USER") &&
+            is_file($root . "/.env.admin")
+        ) {
             Dotenv::createImmutable($root, ".env.admin")->load();
         }
         $values = [];

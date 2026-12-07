@@ -196,8 +196,8 @@ Edit `.env.local`: set `APP_URL=https://<domain>`, `ALLOWED_ORIGINS` to the same
 ```bash
 sudo chown <user>:www-data .env.local
 sudo chmod 640 .env.local
-sudo chown <user>:www-data .env.admin
-sudo chmod 640 .env.admin
+sudo chown <user>:<user> .env.admin
+sudo chmod 600 .env.admin
 stat -c '%U:%G %a %n' .env.local .env.admin
 ```
 
@@ -227,6 +227,11 @@ sudo journalctl -u pyx -n 50 --no-pager
 ```
 
 Port 8080 must listen only on `127.0.0.1`, and the game log must report loaded card counts. The statistics worker reads the local `storage/stats/` spool and writes it with the `.env.admin` database credentials. A database outage may delay statistics, but it must not interrupt the game daemon. Both automatic restarts should never require a manual step.
+
+The service manager reads `.env.admin` as root and passes only its environment
+values to the `www-data` worker, so the worker does not need direct filesystem
+read access to that file. The admin dashboard uses the read-only `DB_USER`
+account and never loads `.env.admin`.
 
 ## 12. Apache site
 

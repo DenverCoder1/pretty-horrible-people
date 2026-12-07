@@ -12,7 +12,7 @@ use Pyx\Support\AdminToken;
 require dirname(__DIR__, 2) . "/vendor/autoload.php";
 
 try {
-    $config = Config::load(dirname(__DIR__, 2), true, true);
+    $config = Config::load(dirname(__DIR__, 2));
     Http::checkOrigin($config);
     if ($_SERVER["REQUEST_METHOD"] !== "GET") {
         header("Allow: GET");
@@ -47,8 +47,8 @@ try {
         $config->string("DB_HOST"),
         $config->int("DB_PORT", 3306),
         $config->string("DB_NAME", "pyx"),
-        $config->string("DB_ADMIN_USER"),
-        $config->string("DB_ADMIN_PASSWORD"),
+        $config->string("DB_USER"),
+        $config->string("DB_PASSWORD"),
         $config->string("DB_SSL_CA"),
     );
     $data = new StatsRepository($pdo)->dashboard(
